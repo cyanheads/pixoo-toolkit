@@ -462,7 +462,7 @@ export function renderSprite(
   const scale = opts.scale ?? Math.floor(Math.min(canvas.width / cols, canvas.height / rows));
   const ox = opts.x ?? Math.floor((canvas.width - cols * scale) / 2);
   const oy = opts.y ?? 0;
-  const side = Math.ceil(scale); // a fractional scale still paints whole pixels
+  const last = Math.ceil(scale) - 1; // to a cell's last pixel: a fractional scale paints whole ones
 
   for (let gy = 0; gy < rows; gy++) {
     for (let gx = 0; gx < cols; gx++) {
@@ -481,7 +481,15 @@ export function renderSprite(
         color = opts.darkColor;
       }
 
-      canvas.fillRect(ox + gx * scale, oy + gy * scale, side, side, color);
+      // From the cell's first pixel to its last, each floored on its own: x plus the whole side
+      // can round up to a whole number and add a column
+      const x = ox + gx * scale;
+      const y = oy + gy * scale;
+      const left = Math.floor(x);
+      const top = Math.floor(y);
+      const width = Math.floor(x + last) - left + 1;
+      const height = Math.floor(y + last) - top + 1;
+      canvas.fillRect(left, top, width, height, color);
     }
   }
 }

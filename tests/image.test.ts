@@ -816,6 +816,21 @@ describe('renderSprite', () => {
     expect(paintedBounds(c)).toEqual([1, 0, 3, 2]);
   });
 
+  it('keeps a cell one pixel wide when its position plus one rounds up', () => {
+    const c = new Canvas(16);
+    const cell: SpriteCell = { color: null };
+    // The fifth cell starts at -0.8 + 4 · 0.7 = 1.9999999999999998, and adding 1 to that gives 3
+    renderSprite(c, [[cell, cell, cell, cell, { color: [255, 0, 0] }]], { scale: 0.7, x: -0.8 });
+    expect(paintedBounds(c)).toEqual([1, 0, 1, 0]);
+  });
+
+  it('leaves no gap inside a cell when its position plus one rounds up', () => {
+    const c = new Canvas(16);
+    // The second row starts at -0.4 + 1.4 = 0.9999999999999999, and adding 1 to that gives 2
+    renderSprite(c, [[{ color: null }], [{ color: [255, 0, 0] }]], { scale: 1.4, x: 0, y: -0.4 });
+    expect([0, 1, 2, 3].map((y) => c.getPixel(0, y)[0])).toEqual([255, 255, 255, 0]);
+  });
+
   it('auto-calculates scale from grid size', () => {
     const c = new Canvas();
     // 8x8 grid → scale should be floor(64/8) = 8
