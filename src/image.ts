@@ -39,18 +39,20 @@ interface DecodedImage {
  * format resizes from the same kind of source. The pages decode in one pass:
  * libvips composites a GIF or WebP page from the pages before it, so decoding
  * them one at a time costs O(k) for page k. A raster image is turned upright
- * by its EXIF orientation, as a photo viewer shows it. A vector image has no
+ * by its EXIF orientation, as a photo viewer shows it — stacked pages one at a
+ * time, since libvips turns the stack as a single image. A vector image has no
  * pixel grid, so sharp renders each page at the resolution its placement asks
  * for.
  */
 async function decodeImage(input: string | Uint8Array, animated: boolean): Promise<DecodedImage> {
-  const { format, pages = 1, delay } = await sharp(input).metadata();
+  const { format, pages = 1, delay, orientation = 1 } = await sharp(input).metadata();
   const pageCount = animated ? pages : 1;
   if (VECTOR_FORMATS.has(format)) {
     return { pages: pageCount, delay, page: (k) => sharp(input, { page: k }) };
   }
 
-  const { data, info } = await sharp(input, { animated, autoOrient: true })
+  const stacked = pageCount > 1;
+  const { data, info } = await sharp(input, { animated, autoOrient: !stacked })
     .raw()
     .toBuffer({ resolveWithObject: true });
   const { width, channels } = info;
@@ -59,11 +61,45 @@ async function decodeImage(input: string | Uint8Array, animated: boolean): Promi
   return {
     pages: pageCount,
     delay,
-    page: (k) =>
-      sharp(data.subarray(k * pageBytes, (k + 1) * pageBytes), {
+    page: (k) => {
+      const page = {
+        data: data.subarray(k * pageBytes, (k + 1) * pageBytes),
         raw: { width, height, channels },
-      }),
+      };
+      const upright = stacked ? orientPage(page, orientation) : page;
+      return sharp(upright.data, { raw: upright.raw });
+    },
   };
+}
+
+/** One page of raw pixels, in the form sharp reads it. */
+interface RawPage {
+  data: Uint8Array;
+  raw: { width: number; height: number; channels: 1 | 2 | 3 | 4 };
+}
+
+/** Turn a stored page upright for its EXIF orientation, 1–8. */
+function orientPage(page: RawPage, orientation: number): RawPage {
+  if (orientation === 1) return page;
+  const { width, height, channels } = page.raw;
+  // 5–8 swap the axes; the source column runs backwards in 2, 3, 7, 8 and the row in 3, 4, 6, 7
+  const swapped = orientation >= 5;
+  const mirrorX = [2, 3, 7, 8].includes(orientation);
+  const mirrorY = [3, 4, 6, 7].includes(orientation);
+  const raw = swapped ? { width: height, height: width, channels } : page.raw;
+  const data = new Uint8Array(page.data.length);
+  let o = 0;
+  for (let y = 0; y < raw.height; y++) {
+    for (let x = 0; x < raw.width; x++) {
+      const column = swapped ? y : x;
+      const row = swapped ? x : y;
+      const sx = mirrorX ? width - 1 - column : column;
+      const sy = mirrorY ? height - 1 - row : row;
+      const i = (sy * width + sx) * channels;
+      for (let c = 0; c < channels; c++) data[o++] = page.data[i + c]!;
+    }
+  }
+  return { data, raw };
 }
 
 /**
@@ -215,6 +251,7 @@ export interface SpriteCell {
  *
  * @param input - A file path, or encoded image bytes (a `Buffer` or any
  *   `Uint8Array`, views included) in any format sharp decodes.
+ * @throws {RangeError} When `cols` or `rows` is not a positive integer.
  * @throws {Error} sharp's error when the input is missing or undecodable.
  */
 export async function downsampleSprite(
@@ -236,6 +273,11 @@ export async function downsampleSprite(
   cols: number;
   rows: number;
 }> {
+  for (const [name, count] of Object.entries({ cols, rows })) {
+    if (!Number.isInteger(count) || count < 1) {
+      throw new RangeError(`downsampleSprite ${name} must be a positive integer; got ${count}`);
+    }
+  }
   const alphaThresh = opts.alphaThreshold ?? 128;
   const whiteThresh = opts.whiteThreshold ?? 220;
   const darkThresh = opts.darkThreshold ?? 50;
@@ -385,7 +427,8 @@ function assertRectangularGrid(grid: readonly SpriteCell[][], cols: number): voi
 
 /**
  * Render a downsampled sprite grid onto a Canvas at a given scale and position.
- * @throws {RangeError} When the grid's rows are not all the same length.
+ * @throws {RangeError} When the grid's rows are not all the same length, or
+ *   `scale`, `x`, or `y` is not finite — before anything is drawn.
  */
 export function renderSprite(
   canvas: Canvas,
@@ -410,29 +453,35 @@ export function renderSprite(
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
   assertRectangularGrid(grid, cols);
+  for (const option of ['scale', 'x', 'y'] as const) {
+    const value = opts[option];
+    if (value !== undefined && !Number.isFinite(value)) {
+      throw new RangeError(`renderSprite ${option} must be a finite number; got ${value}`);
+    }
+  }
   const scale = opts.scale ?? Math.floor(Math.min(canvas.width / cols, canvas.height / rows));
   const ox = opts.x ?? Math.floor((canvas.width - cols * scale) / 2);
   const oy = opts.y ?? 0;
+  const side = Math.ceil(scale); // a fractional scale still paints whole pixels
 
   for (let gy = 0; gy < rows; gy++) {
     for (let gx = 0; gx < cols; gx++) {
       const cell = grid[gy]![gx]!;
       if (!cell.color) continue;
 
-      let color = cell.color;
-      // Allow color overrides
+      // Both overrides match the cell's own color, so one never recolors the other's result
+      let { color } = cell;
       if (opts.bodyColor && opts.originalBodyColor && sameRgb(color, opts.originalBodyColor)) {
         color = opts.bodyColor;
-      }
-      if (opts.darkColor && opts.originalDarkColor && sameRgb(color, opts.originalDarkColor)) {
+      } else if (
+        opts.darkColor &&
+        opts.originalDarkColor &&
+        sameRgb(color, opts.originalDarkColor)
+      ) {
         color = opts.darkColor;
       }
 
-      for (let dy = 0; dy < scale; dy++) {
-        for (let dx = 0; dx < scale; dx++) {
-          canvas.setPixel(ox + gx * scale + dx, oy + gy * scale + dy, color);
-        }
-      }
+      canvas.fillRect(ox + gx * scale, oy + gy * scale, side, side, color);
     }
   }
 }

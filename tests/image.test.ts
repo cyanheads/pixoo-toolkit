@@ -462,6 +462,58 @@ describe('EXIF orientation', () => {
       ['red', 'red'],
     ]);
   });
+
+  // Stored frames are 32×16 with a white 8×8 block in the top-left corner. Upright at size 16 they
+  // are 16×8 on rows 4–11 (orientations 1–4) or 8×16 on columns 4–11 (5–8), the block 4×4.
+  it.each([
+    [1, [0, 4, 15, 11], [0, 4]],
+    [2, [0, 4, 15, 11], [12, 4]],
+    [3, [0, 4, 15, 11], [12, 8]],
+    [4, [0, 4, 15, 11], [0, 8]],
+    [5, [4, 0, 11, 15], [4, 0]],
+    [6, [4, 0, 11, 15], [8, 0]],
+    [7, [4, 0, 11, 15], [8, 12]],
+    [8, [4, 0, 11, 15], [4, 12]],
+  ] as const)(
+    'loadAnimation turns every WebP frame upright, in order, for orientation %i',
+    async (orientation, bounds, [blockX, blockY]) => {
+      const reds = [50, 150, 250];
+      const stored = reds.map((r) => {
+        const rgba = new Uint8Array(32 * 16 * 4);
+        for (let i = 0; i < 32 * 16; i++) {
+          const block = i % 32 < 8 && Math.floor(i / 32) < 8;
+          rgba.set(block ? [255, 255, 255, 255] : [r, 0, 0, 255], i * 4);
+        }
+        return rgba;
+      });
+      const webp = await sharp(stackFrames(stored), {
+        raw: { width: 32, height: 48, channels: 4, pageHeight: 16 },
+      })
+        .webp({ lossless: true, delay: [40, 50, 60] })
+        .withMetadata({ orientation })
+        .toBuffer();
+
+      const anim = await loadAnimation(webp, { size: 16 });
+
+      expect([anim.sourceFrames, anim.delays]).toEqual([3, [40, 50, 60]]);
+      anim.frames.forEach((frame, k) => {
+        expect(paintedBounds(frame)).toEqual(bounds);
+        const white: string[] = [];
+        for (let y = 0; y < 16; y++) {
+          for (let x = 0; x < 16; x++) {
+            const [r, g] = frame.getPixel(x, y);
+            if (g === 255) white.push(`${x},${y}`);
+            else if (frame.getPixelRgba(x, y)[3] !== 0) expect(r).toBe(reds[k]);
+          }
+        }
+        expect(white).toHaveLength(16);
+        expect([white[0], white.at(-1)]).toEqual([
+          `${blockX},${blockY}`,
+          `${blockX + 3},${blockY + 3}`,
+        ]);
+      });
+    },
+  );
 });
 
 /**
@@ -508,6 +560,19 @@ function expectByteColor(color: RGB): void {
 }
 
 describe('downsampleSprite', () => {
+  it.each([0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects a cols or rows of %s before reading the image',
+    async (count) => {
+      const missing = '/nonexistent/sprite.png';
+      await expect(downsampleSprite(missing, count, 2)).rejects.toThrow(
+        new RangeError(`downsampleSprite cols must be a positive integer; got ${count}`),
+      );
+      await expect(downsampleSprite(missing, 2, count)).rejects.toThrow(
+        new RangeError(`downsampleSprite rows must be a positive integer; got ${count}`),
+      );
+    },
+  );
+
   it.each([
     [
       [255, 100, 100, 255],
@@ -700,6 +765,55 @@ describe('renderSprite', () => {
       originalDarkColor: originalDark,
     });
     expect(c.getPixel(0, 0)).toEqual([255, 0, 0]);
+  });
+
+  it('swaps the body and dark colors when each overrides the other', () => {
+    const body: RGB = [200, 100, 50];
+    const dark: RGB = [20, 12, 12];
+    const c = new Canvas(16);
+    renderSprite(c, [[{ color: body }, { color: dark }]], {
+      scale: 1,
+      x: 0,
+      bodyColor: dark,
+      originalBodyColor: body,
+      darkColor: body,
+      originalDarkColor: dark,
+    });
+    expect(c.getPixel(0, 0)).toEqual([20, 12, 12]);
+    expect(c.getPixel(1, 0)).toEqual([200, 100, 50]);
+  });
+
+  it.each([
+    ['scale', Number.NaN],
+    ['scale', Number.POSITIVE_INFINITY],
+    ['x', Number.NaN],
+    ['y', Number.NEGATIVE_INFINITY],
+  ] as const)('rejects a %s of %s before painting anything', (option, value) => {
+    const c = new Canvas(16);
+    expect(() => renderSprite(c, [[{ color: [255, 0, 0] }]], { [option]: value })).toThrow(
+      new RangeError(`renderSprite ${option} must be a finite number; got ${value}`),
+    );
+    expect(paintedBounds(c)).toBeNull();
+  });
+
+  it('paints only the part of a cell on the canvas at scale 1e9', () => {
+    const c = new Canvas(16);
+    renderSprite(c, [[{ color: [255, 0, 0] }, { color: [0, 255, 0] }]], {
+      scale: 1e9,
+      x: 4 - 1e9,
+      y: 10,
+    });
+    expect(paintedBounds(c)).toEqual([0, 10, 15, 15]);
+    expect([c.getPixel(3, 10), c.getPixel(4, 10)]).toEqual([
+      [255, 0, 0],
+      [0, 255, 0],
+    ]);
+  });
+
+  it('covers whole pixels at a fractional scale', () => {
+    const c = new Canvas(16);
+    renderSprite(c, [[{ color: [255, 0, 0] }, { color: null }]], { scale: 2.5, x: 1.5, y: 0 });
+    expect(paintedBounds(c)).toEqual([1, 0, 3, 2]);
   });
 
   it('auto-calculates scale from grid size', () => {
