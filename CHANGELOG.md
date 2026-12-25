@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] — 2026-12-25
+
+### Changed
+
+- **image:** `downsampleSprite()` throws `RangeError` when `cols` or `rows` is not a positive integer.
+- **image:** `renderSprite()` throws `RangeError`, before drawing anything, when `scale`, `x`, or `y` is not finite.
+- **canvas:** `fillTriangle()` fills a whole pixel that an edge passes exactly through, which it could leave out, so the pixels of some triangles change.
+- **svg-path:** `fillSubpaths()`, `fillPolygon()`, and `renderSvgPath()` fills give a pixel on an edge shared by two paths to exactly one of them, where both or neither could paint it, so the pixels of some fills change.
+- **preview:** `encodeAnimationGif()` and `saveAnimationGif()` keep every color of a frame with at most `maxColors` colors, where close colors were merged even in a frame with 256 or fewer (a ramp of 256 dark colors came out as 4). A frame with more is reduced by the variance split `quantize()` uses, so GIF colors and bytes differ from 0.11.0.
+- **deps:** `sharp` ^0.35.5 → ^0.35.6, `vitest` ^5.1.0 → ^5.1.2, `eslint` ^10.15.0 → ^10.17.0, `typescript-eslint` ^8.72.2 → ^8.77.0, `prettier` ^3.10.1 → ^3.10.3, and `@types/bun` ^1.4.4 → ^1.5.0.
+
+### Fixed
+
+- **image:** `loadAnimation()` returns every frame of an animated WebP with an EXIF orientation upright and in source order, where orientations 3 and 4 reversed the frames and 5–8 threw (#67).
+- **image:** `renderSprite()` swaps the body and dark colors when `bodyColor` and `darkColor` are each other's originals, where it painted both the same.
+- **image:** `renderSprite()` paints only the part of each cell that is on the canvas, so its running time no longer grows with the square of `scale`.
+
 ## [0.11.0] — 2026-11-15
 
 ### Added
