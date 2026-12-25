@@ -31,8 +31,8 @@ const ARC_FLATNESS = 0.25;
 const MAX_ARC_SAMPLES = 4096;
 
 /** Matches one SVG number, including compact decimals (`.5.5`) and exponents. */
-const NUMBER_RE = /[+-]?(?:\d*\.)?\d+(?:[eE][+-]?\d+)?/g;
-const NUMBER_AT_START_RE = /^[+-]?(?:\d*\.)?\d+(?:[eE][+-]?\d+)?/;
+const NUMBER_RE = /[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/g;
+const NUMBER_AT_START_RE = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/;
 
 /** Parse arc argument groups while preserving the grammar's one-character flags. */
 function parseArcArgs(input: string): number[] {
@@ -461,7 +461,7 @@ function assertFinitePoints(
  * A pixel is filled when its center lies inside, on half-open spans along
  * both axes — a crossing at the center's own coordinate counts on the top and
  * left edges only — so `M0 0H4V4H0Z` fills the 4×4 pixels `fillRect(0, 0,
- * 4, 4)` does, and two paths sharing an edge never both paint a pixel on it.
+ * 4, 4)` does, and exactly one of two paths sharing an edge paints a pixel on it.
  *
  * @throws {RangeError} When a coordinate of any point in any ring is not
  *   finite — before the color resolves.
@@ -492,11 +492,13 @@ export function fillSubpaths(canvas: Canvas, subpaths: readonly Point[][], color
     for (const ring of rings) {
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i]!;
-        const b2 = ring[(i + 1) % ring.length]!; // modulo edge implicitly closes the ring
+        const b = ring[(i + 1) % ring.length]!; // modulo edge implicitly closes the ring
 
-        if ((a.y <= scanY && b2.y > scanY) || (b2.y <= scanY && a.y > scanY)) {
-          const t = (scanY - a.y) / (b2.y - a.y);
-          intersections.push(a.x + t * (b2.x - a.x));
+        // Measured from the upper end and multiplied before it is divided, so the crossing is
+        // the same whichever way a path draws the edge, and exact at a pixel center
+        const [top, bottom] = a.y < b.y ? [a, b] : [b, a];
+        if (top.y <= scanY && bottom.y > scanY) {
+          intersections.push(top.x + ((scanY - top.y) * (bottom.x - top.x)) / (bottom.y - top.y));
         }
       }
     }

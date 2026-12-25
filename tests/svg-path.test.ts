@@ -449,6 +449,24 @@ describe('renderSvgPath', () => {
     expect(litPixels(c)).toHaveLength(16);
   });
 
+  // The diagonal runs through the center of every pixel (i, i), which is on the lower
+  // triangle's right edge and the upper triangle's left edge, so the upper one takes it.
+  it.each([
+    ['the same way', (n: number) => `M0 0L${n} ${n}V0Z`],
+    ['opposite ways', (n: number) => `M${n} ${n}L0 0H${n}Z`],
+  ])('splits every square between two triangles that draw the diagonal %s', (_way, upper) => {
+    for (let n = 1; n <= 64; n++) {
+      const lower = new Canvas();
+      const over = new Canvas();
+      fillSubpaths(lower, parseSvgPathSubpaths(`M0 0L${n} ${n}H0Z`), 'red');
+      fillSubpaths(over, parseSvgPathSubpaths(upper(n)), 'red');
+
+      expect([n, litPixels(lower).length]).toEqual([n, (n * (n - 1)) / 2]);
+      expect([n, litPixels(over).length]).toEqual([n, (n * (n + 1)) / 2]);
+      expect([n, litPixels(over.blit(lower)).length]).toEqual([n, n * n]);
+    }
+  });
+
   it('renders a simple triangle path', () => {
     const c = new Canvas();
     renderSvgPath(c, 'M0 0 L16 0 L8 16 Z', [255, 0, 0], [16, 16], [0, 0, 64, 64]);
