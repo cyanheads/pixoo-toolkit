@@ -245,7 +245,7 @@ renderSvgPath(canvas, filledIcon, 'cyan', [24, 24], [8, 8, 24, 24]);
 renderSvgPath(canvas, outlineIcon, 'cyan', [24, 24], [32, 8, 24, 24], { mode: 'stroke' });
 ```
 
-Fill is the default, and paints each pixel whose center lies inside the path, so a path along pixel edges fills exactly the block `fillRect` would, and two paths sharing an edge never both paint it. Reach for `{ mode: 'stroke' }` when the source path is `fill="none" stroke="..."` — the outline style Lucide, Feather, and Heroicons outline ship — since filling one of those paints the region the outline encloses rather than the outline itself. Stroke is 1 pixel wide; `stroke-width`, joins, caps, and dashes are not interpreted.
+Fill is the default, and paints each pixel whose center lies inside the path, so a path along pixel edges fills exactly the block `fillRect` would, and a pixel on a straight edge two paths share goes to exactly one of them. Reach for `{ mode: 'stroke' }` when the source path is `fill="none" stroke="..."` — the outline style Lucide, Feather, and Heroicons outline ship — since filling one of those paints the region the outline encloses rather than the outline itself. Stroke is 1 pixel wide; `stroke-width`, joins, caps, and dashes are not interpreted.
 
 ### Browsers and Bundlers
 
