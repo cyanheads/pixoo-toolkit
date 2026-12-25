@@ -5,13 +5,13 @@
  * values through a panel's measured drive-to-light response.
  *
  * Pixel values count as sRGB; averaging, error diffusion, and dither mixing
- * work in linear light. Every function returns a new Canvas and never mutates
- * its input. Imports only canvas and color, so `./core` carries it to the
- * browser.
+ * work in linear light. Every public function returns a new Canvas and never
+ * mutates its input. Imports only canvas and color, so `./core` carries it to
+ * the browser.
  */
 
 import { Canvas } from './canvas.js';
-import { type ColorLike, type RGB, resolveColor } from './color.js';
+import { type ColorLike, type RGB, hexToRgb, resolveColor } from './color.js';
 
 const DITHERS = ['none', 'bayer4', 'floyd-steinberg'] as const;
 
@@ -267,6 +267,17 @@ function varianceSplit(histogram: Map<number, number>, colors: number): RGB[] {
     Math.round(sum[1] / count),
     Math.round(sum[2] / count),
   ]);
+}
+
+/**
+ * A palette for the canvas's visible pixels: their own colors when there are
+ * at most `colors` of them, else a variance split.
+ * @internal The GIF encoder's palette.
+ */
+export function buildPalette(canvas: Canvas, colors: number): RGB[] {
+  const histogram = visibleHistogram(canvas);
+  if (histogram.size > colors) return varianceSplit(histogram, colors);
+  return [...histogram.keys()].map(hexToRgb);
 }
 
 /** Colors in order, each after its first occurrence dropped. */

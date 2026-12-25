@@ -32,7 +32,7 @@ Full programmatic control of Divoom Pixoo displays from TypeScript — bypassing
 | **LED Finishing** | Exact area downsampling in linear light that never rings on hard edges; palette reduction by variance split or to your own colors, with Bayer 4×4 or Floyd–Steinberg dithering; correction for a panel's measured drive-to-light response, and a preview of what the panel shows. Runs in the browser through `/core` |
 | **Animation Builder** | Multi-frame sequences with per-frame render callbacks |
 | **SVG Paths** | Parse SVG `d` attributes (lines + sampled Bézier curves and elliptical arcs) and rasterize with even-odd scanline fill — multi-subpath holes — or as 1-pixel strokes, for the `fill="none"` outline icons most icon sets ship |
-| **PNG & GIF Export** | Zero-dependency PNG encoder (using `node:zlib`), animated GIF encoder (via gifenc), nearest-neighbor upscaling at any positive integer scale (saved files and GIFs default to 8, lowered so a large canvas stays within 4096 px per side; `canvasToPng` defaults to 1). PNG defaults to alpha flattened over black — what the panel shows — with `{ alpha: true }` to keep the alpha channel instead |
+| **PNG & GIF Export** | Zero-dependency PNG encoder (using `node:zlib`), animated GIF encoder (via gifenc) that keeps every color of a frame with up to 256, nearest-neighbor upscaling at any positive integer scale (saved files and GIFs default to 8, lowered so a large canvas stays within 4096 px per side; `canvasToPng` defaults to 1). PNG defaults to alpha flattened over black — what the panel shows — with `{ alpha: true }` to keep the alpha channel instead |
 
 ## Getting Started
 

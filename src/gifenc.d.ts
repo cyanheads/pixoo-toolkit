@@ -17,7 +17,7 @@ declare module 'gifenc' {
         transparent?: boolean;
         transparentIndex?: number;
         delay?: number;
-        palette?: RGB[];
+        palette?: readonly Readonly<RGB>[];
         repeat?: number;
         colorDepth?: number;
         dispose?: number;
@@ -43,7 +43,10 @@ declare module 'gifenc' {
     format?: 'rgb565' | 'rgb444' | 'rgba4444',
   ): Uint8Array;
 
-  export function nearestColorIndex(palette: RGB[], pixel: number[]): number;
+  export function nearestColorIndex(
+    palette: readonly Readonly<RGB>[],
+    pixel: readonly number[],
+  ): number;
   export function nearestColor(palette: RGB[], pixel: number[]): RGB;
   export function prequantize(
     rgba: Uint8Array | Uint8ClampedArray,

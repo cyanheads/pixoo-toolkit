@@ -3,6 +3,8 @@ import { deflateSync } from 'node:zlib';
 import * as gifencNs from 'gifenc';
 import { assertAnimationFrameDimensions } from './animation.js';
 import { Canvas } from './canvas.js';
+import { type RGB, rgbToHex } from './color.js';
+import { buildPalette } from './finish.js';
 
 // gifenc is CJS with no exports map. Node resolves the CJS build and wraps it as a
 // default-only ESM import; Bun resolves the `module` field (ESM build) with named
@@ -14,7 +16,7 @@ const gifenc =
   typeof defaultExport === 'object' && defaultExport !== null
     ? (defaultExport as typeof gifencNs)
     : gifencNs;
-const { GIFEncoder, quantize, applyPalette } = gifenc;
+const { GIFEncoder, nearestColorIndex } = gifenc;
 
 /**
  * Zero-dependency PNG encoder (only uses node:zlib for DEFLATE).
@@ -253,8 +255,32 @@ function assertGifOptions(method: string, speed: number, maxColors: number): voi
 }
 
 /**
- * Encode animation frames as an animated GIF buffer. Each frame is quantized
- * to its own palette at source resolution, then upscaled.
+ * A frame, flattened over black, as a palette of at most `maxColors` and one
+ * index per pixel. Colors are looked up at 8 bits per channel: gifenc's own
+ * `quantize` and `applyPalette` bin them to RGB565, which merges dark shades.
+ */
+function indexColors(frame: Canvas, maxColors: number): { palette: RGB[]; index: Uint8Array } {
+  const rgba = rgbToRgba(frame.toRgbBuffer());
+  const palette = buildPalette(Canvas.fromRgba(rgba, frame.width, frame.height), maxColors);
+  const entries = new Map<number, number>();
+  const index = new Uint8Array(frame.width * frame.height);
+  for (let p = 0, i = 0; p < index.length; p++, i += 4) {
+    const color: RGB = [rgba[i]!, rgba[i + 1]!, rgba[i + 2]!];
+    const key = rgbToHex(color);
+    let entry = entries.get(key);
+    if (entry === undefined) {
+      entry = nearestColorIndex(palette, color);
+      entries.set(key, entry);
+    }
+    index[p] = entry;
+  }
+  return { palette, index };
+}
+
+/**
+ * Encode animation frames as an animated GIF buffer. Each frame gets its own
+ * palette, then is upscaled: a frame of at most `maxColors` colors keeps every
+ * one exactly, and a richer one is reduced as `quantize` reduces it.
  * @param speed - Delay between frames in milliseconds, 0 to 655350 (GIF
  *   stores it rounded to centiseconds).
  * @param scale - Nearest-neighbor upscale factor, a positive integer (default:
@@ -288,9 +314,7 @@ export function encodeAnimationGif(
   const gif = GIFEncoder();
 
   for (const frame of frames) {
-    const rgba = rgbToRgba(frame.toRgbBuffer());
-    const palette = quantize(rgba, maxColors);
-    const index = applyPalette(rgba, palette);
+    const { palette, index } = indexColors(frame, maxColors);
     const scaled = scale === 1 ? index : upscale(index, frame.width, frame.height, scale, 1);
     gif.writeFrame(scaled, w, h, { palette, delay: speed });
   }

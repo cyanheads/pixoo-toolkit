@@ -326,7 +326,8 @@ Each reads `PIXOO_IP` and `PIXOO_SIZE` through `deviceFromEnv()` in `scripts/env
 - Canvas, font, and SVG path functions reject non-finite geometry and options with a `RangeError` that names the function the caller invoked, never a delegate, checked before the color resolves and before anything is drawn
 - `canvas`, `color`, `font`, `svg-path`, `animation`, and `finish` stay free of Node built-ins, packages, and Node globals (`Buffer`, `process`, `require`) — `src/core.ts` publishes them as the browser entry, and `tests/packaging.test.ts` bundles it with `bun build --target=browser` to enforce that
 - The package ships `src/` beside `dist/src` so every published `.js.map` and `.d.ts.map` resolves; keep `files` covering both while `tsconfig.json` emits maps
-- `loadImage` and `loadAnimation` both go through `decodeImage` in `src/image.ts`, which decodes a raster source to full-resolution raw pixels before any resize. Resizing `sharp(input)` directly lets sharp's shrink-on-load (WebP, JPEG) pre-blend pixels before the kernel runs, and lets the two callers drift apart
+- `loadImage` and `loadAnimation` both go through `decodeImage` in `src/image.ts`, which decodes a raster source to full-resolution raw pixels before any resize. Resizing `sharp(input)` directly lets sharp's shrink-on-load (WebP, JPEG) pre-blend pixels before the kernel runs, and lets the two callers drift apart. Stacked pages are turned upright one at a time (`orientPage`), never by sharp's `autoOrient`, which turns the whole stack as one image
+- `encodeAnimationGif` takes each frame's palette from `buildPalette` in `src/finish.ts` and looks colors up at 8 bits per channel. gifenc's `quantize` and `applyPalette` bin to RGB565, which merges the dark shades a panel frame is made of
 
 ## Skills
 

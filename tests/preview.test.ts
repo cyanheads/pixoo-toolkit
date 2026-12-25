@@ -3,6 +3,7 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
+import sharp from 'sharp';
 import { describe, it, expect } from 'vitest';
 import {
   canvasToPng,
@@ -12,6 +13,7 @@ import {
   savePng,
 } from '../src/preview.js';
 import { Canvas } from '../src/canvas.js';
+import type { RGB } from '../src/color.js';
 
 function readGifDimensions(gif: Uint8Array): {
   screen: [number, number];
@@ -304,18 +306,81 @@ describe('encodeAnimationGif', () => {
     });
   });
 
-  /** Digests of the upscale-then-quantize encoder this one replaced, computed independently. */
-  it.each([
-    [1, 'd669334579fd293b38b95001ddd77b8772a63ee9a887829e161c1ff9c384bb72'],
-    [2, '42f390097d8cdb4f07e1dd4ad3b4e37507077714c7a7a24c09e3d287eaf5b291'],
-    [8, '66714c01fd5a569aea4c80afc0f1e1a575f81aef3de627318eb12709bb8f8189'],
-  ] as const)(
-    'encodes the same bytes at scale %i as quantizing the upscaled frame',
-    (scale, hex) => {
-      const frames = [figureCanvas(), new Canvas(16).gradientH('blue', 'yellow')];
-      expect(sha256(encodeAnimationGif(frames, 100, scale))).toBe(hex);
-    },
-  );
+  describe('colors', () => {
+    /** Each frame's RGB bytes as sharp decodes the GIF. */
+    async function decodeFrames(gif: Uint8Array): Promise<Buffer[]> {
+      const { data, info } = await sharp(gif, { animated: true })
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const bytes = info.width * (info.pageHeight ?? info.height) * 3;
+      return Array.from({ length: data.length / bytes }, (_, k) =>
+        data.subarray(k * bytes, (k + 1) * bytes),
+      );
+    }
+
+    /** The frame's flattened RGB, each pixel repeated `scale` times along both axes. */
+    function enlarged(frame: Canvas, scale: number): Buffer {
+      const out: number[] = [];
+      const rgb = frame.toRgbBuffer();
+      for (let y = 0; y < frame.height * scale; y++) {
+        for (let x = 0; x < frame.width * scale; x++) {
+          const p = (Math.floor(y / scale) * frame.width + Math.floor(x / scale)) * 3;
+          out.push(rgb[p]!, rgb[p + 1]!, rgb[p + 2]!);
+        }
+      }
+      return Buffer.from(out);
+    }
+
+    function paint(color: (x: number, y: number) => RGB): Canvas {
+      const c = new Canvas();
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) c.setPixel(x, y, color(x, y));
+      return c;
+    }
+
+    const distinct = (rgb: Buffer): number => {
+      const seen = new Set<number>();
+      for (let i = 0; i < rgb.length; i += 3) seen.add(rgb.readUIntBE(i, 3));
+      return seen.size;
+    };
+
+    it.each([1, 2, 8])(
+      'keeps every pixel of frames within maxColors colors exact at scale %i',
+      async (scale) => {
+        const frames = [
+          // 256 dark colors, neighbours one level apart
+          paint((x, y) => [x >> 2, y >> 2, 0]),
+          paint((x) => [x, x, x]),
+          new Canvas().blit(figureCanvas(), 5, 9),
+        ];
+        const decoded = await decodeFrames(encodeAnimationGif(frames, 100, scale));
+
+        expect(decoded).toHaveLength(3);
+        decoded.forEach((rgb, k) => {
+          expect(rgb.equals(enlarged(frames[k]!, scale))).toBe(true);
+        });
+      },
+    );
+
+    it('spends the whole palette on a dark frame of 1024 colors, one level off at most', async () => {
+      const frame = paint((x, y) => [x >> 1, y >> 1, 0]);
+      const [rgb] = await decodeFrames(encodeAnimationGif([frame], 100, 1));
+
+      expect(distinct(rgb!)).toBe(256);
+      const source = frame.toRgbBuffer();
+      const worst = source.reduce((max, v, i) => Math.max(max, Math.abs(v - rgb![i]!)), 0);
+      expect(worst).toBeLessThanOrEqual(1);
+    });
+
+    it('holds a frame to maxColors', async () => {
+      const halves = new Canvas().clear('black').fillRect(0, 0, 32, 64, 'white');
+      const [one] = await decodeFrames(encodeAnimationGif([halves], 100, 1, 1));
+      const [two] = await decodeFrames(encodeAnimationGif([halves], 100, 1, 2));
+
+      expect([...new Set(one!)]).toEqual([128]);
+      expect(two!.equals(enlarged(halves, 1))).toBe(true);
+    });
+  });
 
   it.each([
     [0, 0],
