@@ -1515,6 +1515,19 @@ describe('fillTriangle', () => {
     expect(emptyRows(c, 10, 40)).toEqual([]);
   });
 
+  // Each point is a whole pixel an edge passes through, e.g. (9, 43) = (24, 13) + 15 · (−1, 2)
+  it.each([
+    [[24, 13, 2, 57, 31, 15], 9, 43],
+    [[60, 8, 3, 38, 53, 63], 31, 52],
+    [[50, 23, 63, 6, 0, 48], 22, 37],
+    [[57, 8, 27, 51, 5, 60], 27, 38],
+  ] as const)('fills the pixel an edge of %j crosses at (%i, %i)', (vertices, x, y) => {
+    const [x0, y0, x1, y1, x2, y2] = vertices;
+    const c = new Canvas(64);
+    c.fillTriangle(x0, y0, x1, y1, x2, y2, 'white');
+    expect(c.getPixel(x, y)).toEqual([255, 255, 255]);
+  });
+
   it.each([20.01, 20.5, 20.99, 25.5])('covers every row for a middle vertex at y=%s', (by) => {
     const c = new Canvas(64);
     c.fillTriangle(10, 10, 40, by, 12, 40, 'white');

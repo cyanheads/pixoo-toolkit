@@ -1127,8 +1127,10 @@ export class Canvas {
       }
     };
 
+    // Multiplied before it is divided, so an edge through a whole pixel lands on it exactly;
+    // y / 49 * 49 falls short of y for some y, and rounding would drop that pixel.
     const lerp = (y: number, ya: number, xa: number, yb: number, xb: number) =>
-      ya === yb ? xa : xa + ((y - ya) / (yb - ya)) * (xb - xa);
+      y === yb ? xb : xa + ((y - ya) * (xb - xa)) / (yb - ya);
 
     /**
      * Upper half: ay -> by. Ends on the last row strictly above `by`, which
