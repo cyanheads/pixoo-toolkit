@@ -467,6 +467,17 @@ describe('renderSvgPath', () => {
     }
   });
 
+  // On row 0, halfway down: x from -1.5e200 to 1.5e200, from 1.5e200 to 3e200, and from 0.375 to 1.125
+  it.each([
+    ['around the canvas', 'M-5e200 -1e200H1e200L2e200 1e200Z', 64 * 64],
+    ['beside the canvas', 'M1e200 -1e200H4e200L2e200 1e200Z', 0],
+    ['taller than the largest double', `M0.75 -${Number.MAX_VALUE}L0 ${Number.MAX_VALUE}H1.5Z`, 64],
+  ])('fills a triangle %s exactly', (_where, path, pixels) => {
+    const c = new Canvas();
+    fillSubpaths(c, parseSvgPathSubpaths(path), 'red');
+    expect(litPixels(c)).toHaveLength(pixels);
+  });
+
   it('renders a simple triangle path', () => {
     const c = new Canvas();
     renderSvgPath(c, 'M0 0 L16 0 L8 16 Z', [255, 0, 0], [16, 16], [0, 0, 64, 64]);

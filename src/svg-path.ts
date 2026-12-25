@@ -13,7 +13,7 @@
  * from SVG endpoint parameters to center parameters.
  */
 
-import { Canvas } from './canvas.js';
+import { Canvas, edgeCrossing } from './canvas.js';
 import { type ColorLike, resolveColor } from './color.js';
 
 export interface Point {
@@ -494,11 +494,10 @@ export function fillSubpaths(canvas: Canvas, subpaths: readonly Point[][], color
         const a = ring[i]!;
         const b = ring[(i + 1) % ring.length]!; // modulo edge implicitly closes the ring
 
-        // Measured from the upper end and multiplied before it is divided, so the crossing is
-        // the same whichever way a path draws the edge, and exact at a pixel center
+        // Measured from the upper end, so a path drawing the edge either way gets the same crossing
         const [top, bottom] = a.y < b.y ? [a, b] : [b, a];
         if (top.y <= scanY && bottom.y > scanY) {
-          intersections.push(top.x + ((scanY - top.y) * (bottom.x - top.x)) / (bottom.y - top.y));
+          intersections.push(edgeCrossing(scanY, top.y, top.x, bottom.y, bottom.x));
         }
       }
     }

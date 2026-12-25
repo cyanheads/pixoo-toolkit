@@ -1528,6 +1528,22 @@ describe('fillTriangle', () => {
     expect(c.getPixel(x, y)).toEqual([255, 255, 255]);
   });
 
+  // On row 0, halfway down: x from -1.5e200 to 1.5e200, from 1.5e200 to 3e200, and from 0.375 to 1.125
+  it.each([
+    ['around the canvas', [-5e200, -1e200, 1e200, -1e200, 2e200, 1e200], 64 * 64],
+    ['beside the canvas', [1e200, -1e200, 4e200, -1e200, 2e200, 1e200], 0],
+    [
+      'taller than the largest double',
+      [0.75, -Number.MAX_VALUE, 0, Number.MAX_VALUE, 1.5, Number.MAX_VALUE],
+      64,
+    ],
+  ] as const)('fills a triangle %s exactly', (_where, vertices, pixels) => {
+    const [x0, y0, x1, y1, x2, y2] = vertices;
+    const c = new Canvas(64);
+    c.fillTriangle(x0, y0, x1, y1, x2, y2, 'white');
+    expect(paintedCount(c)).toBe(pixels);
+  });
+
   it.each([20.01, 20.5, 20.99, 25.5])('covers every row for a middle vertex at y=%s', (by) => {
     const c = new Canvas(64);
     c.fillTriangle(10, 10, 40, by, 12, 40, 'white');

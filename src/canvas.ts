@@ -195,6 +195,22 @@ function lineMinorAt(p: number, a0: number, b0: number, a1: number, b1: number):
 }
 
 /**
+ * Where the edge from (xa, ya) to (xb, yb) crosses row `y`, which lies
+ * between its ends. Multiplied before it is divided, so an edge through a
+ * whole pixel lands on it exactly: y / 49 * 49 falls short of y for some y,
+ * and rounding would drop that pixel. A step past the largest double goes
+ * through `lineMinorAt`. Requires ya ≠ yb.
+ * @internal Shared by `fillTriangle` and the SVG path fill.
+ */
+export function edgeCrossing(y: number, ya: number, xa: number, yb: number, xb: number): number {
+  if (y === yb) return xb;
+  const rise = (y - ya) * (xb - xa);
+  const run = yb - ya;
+  if (Number.isFinite(rise) && Number.isFinite(run)) return xa + rise / run;
+  return lineMinorAt(y, ya, xa, yb, xb);
+}
+
+/**
  * The `fillCircle` footprint of a circle of radius `radius` (0 or more) about
  * (cx, cy): every pixel whose offset (dx, dy) from the center meets
  * dx² + dy² ≤ r² + r. `bound` is r² + r. The bound rises with the radius, so
@@ -1127,11 +1143,6 @@ export class Canvas {
       }
     };
 
-    // Multiplied before it is divided, so an edge through a whole pixel lands on it exactly;
-    // y / 49 * 49 falls short of y for some y, and rounding would drop that pixel.
-    const lerp = (y: number, ya: number, xa: number, yb: number, xb: number) =>
-      y === yb ? xb : xa + ((y - ya) * (xb - xa)) / (yb - ya);
-
     /**
      * Upper half: ay -> by. Ends on the last row strictly above `by`, which
      * meets the lower half's `Math.ceil(by)` start with neither a gap nor an
@@ -1143,13 +1154,13 @@ export class Canvas {
         ay,
         cy > by ? Math.ceil(by) - 1 : by,
         (y) => {
-          const e1 = lerp(y, ay, ax, by, bx);
-          const e2 = lerp(y, ay, ax, cy, cx);
+          const e1 = edgeCrossing(y, ay, ax, by, bx);
+          const e2 = edgeCrossing(y, ay, ax, cy, cx);
           return Math.min(e1, e2);
         },
         (y) => {
-          const e1 = lerp(y, ay, ax, by, bx);
-          const e2 = lerp(y, ay, ax, cy, cx);
+          const e1 = edgeCrossing(y, ay, ax, by, bx);
+          const e2 = edgeCrossing(y, ay, ax, cy, cx);
           return Math.max(e1, e2);
         },
       );
@@ -1160,13 +1171,13 @@ export class Canvas {
         by,
         cy,
         (y) => {
-          const e1 = lerp(y, by, bx, cy, cx);
-          const e2 = lerp(y, ay, ax, cy, cx);
+          const e1 = edgeCrossing(y, by, bx, cy, cx);
+          const e2 = edgeCrossing(y, ay, ax, cy, cx);
           return Math.min(e1, e2);
         },
         (y) => {
-          const e1 = lerp(y, by, bx, cy, cx);
-          const e2 = lerp(y, ay, ax, cy, cx);
+          const e1 = edgeCrossing(y, by, bx, cy, cx);
+          const e2 = edgeCrossing(y, ay, ax, cy, cx);
           return Math.max(e1, e2);
         },
       );
