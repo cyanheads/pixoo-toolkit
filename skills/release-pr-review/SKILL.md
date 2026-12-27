@@ -4,7 +4,7 @@ description: >
   Review pass on an open release PR (`release/<version>` → `main`) for `@cyanheads/pixoo-toolkit` — the step between `git-wrapup` and `release-and-publish` in gated mode. Reads the PR's commit range through the `code-simplifier` lens plus a correctness review, settles automated review comments and code-scanning alerts, lands fixes as ordinary commits on the release branch and pushes it, keeps the PR body in sync with what ships, and leaves one summary comment. The one role that both edits and commits — and it never rewrites pushed history, tags, merges, touches `main`, or publishes.
 metadata:
   author: cyanheads
-  version: '1.0'
+  version: '1.1'
   audience: external
   type: workflow
 ---
@@ -21,7 +21,7 @@ Not for: PRs from outside contributors (those get a human reply, not a commit on
 - The PR is open, and its head SHA equals local HEAD
 - No `v<version>` tag exists yet — tagging is `release-and-publish`'s job, after this pass
 
-Verify all three in step 1; halt on any mismatch. The one exception to a clean tree: uncommitted work the caller explicitly hands over to ship in this release. Verify it against its description, commit it first as ordinary commits on top of the stack (step 5's conventions), add it to the CHANGELOG entry, and review it with the rest of the range. Any other uncommitted change is a halt.
+Verify all three in step 1; halt on any mismatch. The one exception to a clean tree: uncommitted work the caller explicitly hands over to ship in this release. Verify it against its description, commit it first as ordinary commits on top of the stack (step 5's conventions), add it to the changelog entry, and review it with the rest of the range. Any other uncommitted change is a halt.
 
 ## Steps
 
@@ -36,7 +36,7 @@ git log --oneline main..HEAD                                      # work commits
 git diff main...HEAD --stat
 ```
 
-Read `skills/code-simplifier/SKILL.md` in full, and this version's entry in `CHANGELOG.md` — it is the claim the diff has to back.
+Read `skills/code-simplifier/SKILL.md` in full, and this version's changelog entry, `changelog/<major.minor>.x/<version>.md` — it is the claim the diff has to back.
 
 ### 2. Establish the review range
 
@@ -55,9 +55,9 @@ Two lenses over the range. Skip a dimension that doesn't apply; none of this is 
 - **Correctness.** A real defect gets fixed, not reported. Trace the failure path; a fix needs a test that fails without it. When the release changes a contract — a `PixooErrorKind`, a `RangeError` condition, a return shape, the pixels a primitive draws — find every consumer keyed on it (retry predicates, `unwrap()`, tests, the README examples) and confirm each still holds. Read the combined diff's seams as well as each commit: two commits that are each right alone can disagree where they meet.
 - **Over-engineering.** Abstractions with one caller, options nothing sets, guards for states the types already rule out. Cut what doesn't earn its place.
 - **Tests that cannot fail.** An assertion on the code's own output, a mocked value asserted back, a `toBeDefined()` where a shape was meant, a wall-clock bound. Tighten or replace.
-- **CHANGELOG vs diff.** Every claim in the entry — a function name, a parameter, an error, a threshold — exists in the diff. A claim the diff doesn't support is fixed in the CHANGELOG, never argued for. A change the CHANGELOG omits gets a bullet.
-- **PR body vs CHANGELOG.** The body's `## Changes` is the entry at headline granularity under the tag rules (`release-and-publish` step 4) — nothing in the entry silently missing, nothing in the body the entry lacks. Those bullets and the changelog link become the tag body verbatim, so review them to that standard: flat bullets, one grouped minor bullet, deps one line, backlinks, outside reporters thanked, no closing keywords, no marketing adjectives, changelog link last.
-- **Version-bearing files.** The version is consistent across `package.json` and any doc that pins it — `rg -nF --hidden -g '!node_modules' -g '!dist' -g '!.git' -g '!CHANGELOG.md' -g '!bun.lock' '<previous-version>' .`, where the previous version is the one `main`'s `package.json` still carries.
+- **Changelog entry vs diff.** Every claim in the entry — a function name, a parameter, an error, a threshold, the `summary`, the `breaking` and `security` flags — is backed by the diff. A claim the diff doesn't support is fixed in the entry, never argued for. A change the entry omits gets a bullet.
+- **PR body vs changelog entry.** The body's `## Changes` is the entry at headline granularity under the tag rules (`release-and-publish` step 4) — nothing in the entry silently missing, nothing in the body the entry lacks. Those bullets and the changelog link become the tag body verbatim, so review them to that standard: flat bullets, one grouped minor bullet, deps one line, backlinks, outside reporters thanked, no closing keywords, no marketing adjectives, changelog link last.
+- **Version-bearing files.** The version is consistent across `package.json` and any doc that pins it — `rg -nF --hidden -g '!node_modules' -g '!dist' -g '!.git' -g '!CHANGELOG.md' -g '!changelog' -g '!bun.lock' '<previous-version>' .`, where the previous version is the one `main`'s `package.json` still carries.
 - **Stack shape.** Every commit carries a one- or two-line body, no closing keywords anywhere, the release commit sits above every work commit (only review commits follow it) and carries only release artifacts.
 
 ### 4. Take in the automated review
@@ -100,7 +100,7 @@ git add <paths>
 git commit --only <paths> -m "<subject>" -m "<one- or two-line body>"
 ```
 
-Group fixes the way `git-wrapup` step 3 groups the work: one commit per concern, a Conventional Commits subject named for the fix itself, a one- or two-line body, the file as the atomic boundary, each commit passing `bun run typecheck` and `bun run test` on its own. When the fixes change what the CHANGELOG entry says ships, correct the entry in a commit of its own on top of them.
+Group fixes the way `git-wrapup` step 3 groups the work: one commit per concern, a Conventional Commits subject named for the fix itself, a one- or two-line body, the file as the atomic boundary, each commit passing `bun run typecheck` and `bun run test` on its own. When the fixes change what the changelog entry says ships, correct the entry, run `bun run changelog:build`, and commit the version's file with the regenerated `CHANGELOG.md` in a commit of its own on top of them.
 
 When every fix is in, rerun the full gate — `bun run devcheck` and `bun run test:all`, raw. A tree `devcheck` leaves dirty gets a commit of its own, never an `--amend`, and the gate runs again. Then:
 
@@ -156,7 +156,7 @@ Then report to the caller: PR number, new head SHA, whether the body changed, ga
 - [ ] Release lens applied, plus the simplifier lens unless already run; correctness bugs fixed with a failing-first test
 - [ ] Automated review comments verified; each taken or declined with the reason
 - [ ] CodeQL waited on in bounded foreground calls after the last push; every open alert on the merge ref and `main` fixed or dismissed with a true reason
-- [ ] CHANGELOG entry reconciled to the diff; version strings consistent
+- [ ] Changelog entry reconciled to the diff and `CHANGELOG.md` regenerated; version strings consistent
 - [ ] Fixes landed as ordinary commits by pathspec on top of the stack; nothing pushed rewritten or amended
 - [ ] `bun run devcheck` and `bun run test:all` green and tree clean before `git push origin release/<version>`
 - [ ] PR body reviewed as the future tag; synced only where what ships changed; `## Gates` refreshed if gates reran

@@ -4,7 +4,7 @@ description: >
   Ship a committed release of `@cyanheads/pixoo-toolkit` — run the gate, fast-forward `main` when the release rode a release PR, create the annotated tag on the commit `main` now points at, push `main` and the tag, publish to npm, and cut the GitHub Release from the tag message. Picks up where `git-wrapup` (and, in gated mode, `release-pr-review`) stops. Retries transient network failures; halts with a partial-state report when a failure is terminal.
 metadata:
   author: cyanheads
-  version: '2.0'
+  version: '2.1'
   audience: external
   type: workflow
 ---
@@ -13,7 +13,7 @@ metadata:
 
 `git-wrapup` has finished. By the time this runs:
 
-- `package.json` carries the new version and `CHANGELOG.md` its entry
+- `package.json` carries the new version, `changelog/<major.minor>.x/<version>.md` holds its entry, and the generated `CHANGELOG.md` lists it
 - The release commit (`chore(release): <version> — <theme>`) is at HEAD — or, in gated mode, in the stack with only `release-pr-review`'s commits above it
 - No `v<version>` tag exists yet — this skill creates it (step 4)
 - The working tree is clean
@@ -92,9 +92,9 @@ Never inline with `-m`: the body carries backticks, which a double-quoted string
 
 If `v<version>` already exists and points at HEAD, a prior run created it — proceed. If it points anywhere else, **halt and report** the version, the tag SHA, and HEAD. Never move or delete a pushed tag.
 
-**Release PR mode: the tag body is the PR body's `## Changes` bullets plus its final changelog link, verbatim.** Fetch it with `gh pr view <N> --json body -q .body`; drop the theme line, `## Gates`, and the headers. That digest was reviewed on the PR, and re-authoring it here would publish unreviewed words. Append ` · release PR #<N>` to the changelog line so the release links its audit trail. Without a PR, write the bullets from the `CHANGELOG.md` entry — every claim in the tag must appear there.
+**Release PR mode: the tag body is the PR body's `## Changes` bullets plus its final changelog link, verbatim.** Fetch it with `gh pr view <N> --json body -q .body`; drop the theme line, `## Gates`, and the headers. That digest was reviewed on the PR, and re-authoring it here would publish unreviewed words. Append ` · release PR #<N>` to the changelog line so the release links its audit trail. Without a PR, write the bullets from the entry in `changelog/<major.minor>.x/<version>.md` — every claim in the tag must appear there.
 
-Format — a **headline digest**, never a CHANGELOG mirror:
+Format — a **headline digest**, never a changelog mirror:
 
 ```
 <subject — one short theme, ~60 characters at most, no version>
@@ -104,12 +104,12 @@ Format — a **headline digest**, never a CHANGELOG mirror:
 - <ONE grouped line for minor or internal changes>
 - deps: sharp ^0.35.4 → ^0.35.5 (+ dev-dep bumps)
 
-[CHANGELOG v<version>](https://github.com/cyanheads/pixoo-toolkit/blob/v<version>/CHANGELOG.md) · release PR #<N>
+[CHANGELOG v<version>](https://github.com/cyanheads/pixoo-toolkit/blob/v<version>/changelog/<major.minor>.x/<version>.md) · release PR #<N>
 ```
 
 - **Subject: one theme, ~60 characters at most, no semicolons, no clauses, no version.** It becomes the release title after `v<version>: `, which GitHub prepends. Write it for this tag; the release commit's theme after the version and dash is usually it already.
 - **Flat bullets only** — never `Added:` / `Fixed:` section headers.
-- **Complete at headline granularity** — notable changes get a bullet, minor items share one grouped bullet. The CHANGELOG carries depth; the tag carries existence.
+- **Complete at headline granularity** — notable changes get a bullet, minor items share one grouped bullet. The changelog entry carries depth; the tag carries existence.
 - **Deps one line at most**, naming only what earns it.
 - **No gates line**, no narrative preamble, no marketing adjectives.
 - **Issue backlinks** as `(#N)` render as links in the release. An outside reporter's change keeps its own bullet with `(#N, thanks @user!)`.
@@ -142,7 +142,7 @@ The branch goes first: a tag pointing at a commit the remote lacks creates a rel
 bun publish --access public
 ```
 
-`files` in `package.json` is `["dist/src", "src"]`, so the tarball carries the compiled library and the TypeScript sources its source maps point at — not `scripts/`, `tests/`, or `assets/`. `prepublishOnly` rebuilds from clean, so `dist/` is regenerated as part of this command.
+`files` in `package.json` is `["dist/src", "src", "CHANGELOG.md", "changelog/"]`, so the tarball carries the compiled library, the TypeScript sources its source maps point at, and the changelog — not `scripts/`, `tests/`, or `assets/`. `prepublishOnly` rebuilds from clean, so `dist/` is regenerated as part of this command.
 
 If the npm account has 2FA, the command prompts for an OTP — the operator completes it. To avoid the prompt: an npm granular access token with "Bypass 2FA for publish" in `~/.npmrc`, or the 1Password CLI — `bun publish --access public --otp="$(op item get 'npm' --otp)"`.
 

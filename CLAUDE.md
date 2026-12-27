@@ -215,10 +215,12 @@ Device discovery (no auth): `POST https://app.divoom-gz.com/Device/ReturnSameLAN
 
 ```
 AGENTS.md      Agent instructions for Codex and other harnesses; mirrors this file
+CHANGELOG.md   Generated index of changelog/ — do not edit
+changelog/     Release notes, one file per version (<major.minor>.x/<version>.md); template.md is the format reference
 .github/       Issue forms, contributing guide, security policy, code of conduct; workflows/codeql.yml is the one workflow (CodeQL) — verification is local
 skills/        Agent Skills — code-simplifier, git-wrapup, release-pr-review, release-and-publish, report-issue-local
 assets/         Source images (PNGs) for sprites — drop files here
-scripts/        Reusable display scripts plus shared env config and tooling (env, clean, check-docs-sync, list-skills)
+scripts/        Reusable display scripts plus shared env config and tooling (env, clean, check-docs-sync, build-changelog, list-skills)
 output/         Generated PNG previews — do not commit
 src/
   canvas.ts     RGBA pixel buffer (panel sizes 16/32/64, or any width × height 1–4096 via new Canvas(w, h) / Canvas.fromRgba) + drawing primitives with alpha, stroke width, and anti-aliased lines and circles; blit blend modes (normal/add/screen/multiply); exports flatten to device RGB
@@ -311,7 +313,7 @@ Each reads `PIXOO_IP` and `PIXOO_SIZE` through `deviceFromEnv()` in `scripts/env
 
 ## Conventions
 
-- **CHANGELOG**: Never use `[Unreleased]` as a version header. Always assign a concrete version number and date.
+- **Changelog**: Each version gets a `changelog/<major.minor>.x/<version>.md` file based on `changelog/template.md`. Never use `[Unreleased]` as a version header; always assign a concrete version number and date. `CHANGELOG.md` is the index `bun run changelog:build` generates from those files — never edit it by hand. `changelog:check`, part of `devcheck`, fails when the two differ
 - All device communication is `POST http://<device-ip>/post` with JSON body
 - Raw HTTP responses carry `error_code` (0 = success); `PixooClient` calls return a discriminated `PixooResult` — narrow on `ok`
 - Pixel data is `size × size` (16, 32, or 64), RGB, row-major, base64-encoded
@@ -336,7 +338,7 @@ Repo procedures live in `skills/`, one `SKILL.md` per workflow — read the rele
 | Skill | Use when |
 |---|---|
 | `code-simplifier` | A working session left changes in the tree, or a module needs a cleanup pass — edits only, never commits |
-| `git-wrapup` | Verified changes are ready to become a version — commit stack and CHANGELOG on `release/<version>`, PR opened |
+| `git-wrapup` | Verified changes are ready to become a version — commit stack and changelog entry on `release/<version>`, PR opened |
 | `release-pr-review` | A release PR is open — review the range, land fixes as commits on the release branch, one summary comment |
 | `release-and-publish` | The reviewed release ships — fast-forward `main`, tag, push, npm, GitHub Release |
 | `report-issue-local` | Filing a bug or feature request against this repo |

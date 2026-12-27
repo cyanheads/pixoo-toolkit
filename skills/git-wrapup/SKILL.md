@@ -1,10 +1,10 @@
 ---
 name: git-wrapup
 description: >
-  Land verified working-tree changes in `@cyanheads/pixoo-toolkit` as a stack of logical commits — the work grouped by concern, then a release commit carrying the version bump and the CHANGELOG entry. In release PR mode (declared in `CLAUDE.md` `## Publishing`) the stack lands on `release/<version>` and the skill ends with that branch pushed and its PR open; otherwise it ends committed locally on `main`. No tag, no push to `main`, no publish — `release-and-publish` merges, tags, and ships from here.
+  Land verified working-tree changes in `@cyanheads/pixoo-toolkit` as a stack of logical commits — the work grouped by concern, then a release commit carrying the version bump and the changelog entry. In release PR mode (declared in `CLAUDE.md` `## Publishing`) the stack lands on `release/<version>` and the skill ends with that branch pushed and its PR open; otherwise it ends committed locally on `main`. No tag, no push to `main`, no publish — `release-and-publish` merges, tags, and ships from here.
 metadata:
   author: cyanheads
-  version: '2.0'
+  version: '2.1'
   audience: external
   type: workflow
 ---
@@ -34,7 +34,7 @@ Every item must be true before you touch a version number. If one is red, fix it
 - [ ] **Changes exist** — uncommitted files, or commits since the last tag
 - [ ] **Work is complete** — no half-finished units, no TODO placeholders
 - [ ] **Code simplified** — for a diff past ~50 lines or 3+ source files, the `code-simplifier` pass has run
-- [ ] **`bun run devcheck` is clean — exit 0 and zero warnings.** It runs typecheck, ESLint, Prettier, and the `CLAUDE.md`/`AGENTS.md` byte-identity check. An ESLint warning exits 0 but still blocks the release, pre-existing ones included: fix it, or get the maintainer's waiver in the maintainer's own words
+- [ ] **`bun run devcheck` is clean — exit 0 and zero warnings.** It runs typecheck, ESLint, Prettier, the `CLAUDE.md`/`AGENTS.md` byte-identity check, and the check that `CHANGELOG.md` matches `changelog/`. An ESLint warning exits 0 but still blocks the release, pre-existing ones included: fix it, or get the maintainer's waiver in the maintainer's own words
 - [ ] **`bun run test:all` passes** — clean rebuild plus the full Vitest suite
 - [ ] **Regression test added** — a bug fix without a test that fails on the old code is not finished
 - [ ] **Public API reviewed** — anything newly exported is in `src/index.ts`, or in `src/core.ts` when it comes from `canvas`, `color`, `font`, `svg-path`, `animation`, or `finish` (the barrel re-exports it), and no exported signature changed without the matching version tier
@@ -138,7 +138,7 @@ fix(canvas): reject non-finite rect dimensions
 A NaN width reached the fill loop and wrote nothing while reporting success.
 ```
 
-A body is too long the moment it lists the files touched, walks through the implementation, or narrates a fix's mechanism — that depth belongs in the CHANGELOG entry.
+A body is too long the moment it lists the files touched, walks through the implementation, or narrates a fix's mechanism — that depth belongs in the changelog entry.
 
 Rules:
 
@@ -161,27 +161,34 @@ When every concern is committed, `git status` is clean apart from step 1's repor
 Catch stragglers (substitute the outgoing version):
 
 ```bash
-rg -nF --hidden -g '!node_modules' -g '!dist' -g '!.git' -g '!CHANGELOG.md' -g '!bun.lock' '0.10.0' .
+rg -nF --hidden -g '!node_modules' -g '!dist' -g '!.git' -g '!CHANGELOG.md' -g '!changelog' -g '!bun.lock' '0.10.0' .
 ```
 
-`-F` matches literally, so `0.10.0` does not also hit `10.10.0`. Historical `CHANGELOG.md` entries are correct as-is; resolve every other hit.
+`-F` matches literally, so `0.10.0` does not also hit `10.10.0`. The sweep skips `CHANGELOG.md` and `changelog/`, whose past versions are correct as-is; resolve every hit it prints.
 
-### 5. Author the CHANGELOG entry
+### 5. Author the changelog entry
 
-`CHANGELOG.md` is one hand-maintained file in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) order. Add the new entry directly under the header block, above the previous version:
+Each version has its own file, `changelog/<major.minor>.x/<version>.md`. `CHANGELOG.md` is the index generated from those files: never edit it by hand. Create the version's file from `changelog/template.md`, the format reference, which itself stays unedited:
 
 ```markdown
-## [0.10.1] — 2026-11-20
+---
+summary: "drawRect() throws on a non-finite width or height"
+breaking: false
+security: false
+---
 
-### Fixed
+# 0.10.1 — 2026-11-20
 
-- **canvas:** `drawRect()` throws `RangeError` for a non-finite width or height (#N).
+## Fixed
+
+- **canvas:** `drawRect()` throws `RangeError` for a non-finite width or height ([#N](https://github.com/cyanheads/pixoo-toolkit/issues/N)).
 ```
 
+- **Frontmatter.** `summary` is the version's line in the index: one line of plain text, at most 350 characters, in double quotes, with no markdown. `breaking: true` when a consumer must change code to upgrade. `security: true` only for a security fix in this package's own source, never a dependency bump.
 - **Never `[Unreleased]`.** Always a concrete version and an ISO date.
-- Section order: Added / Changed / Deprecated / Removed / Fixed / Security. Include only sections with entries. Dependency arrows go under Changed as a `**deps:**` bullet — `pkg ^1.2.3 → ^1.4.5` for each package.
+- Section order is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)'s: Added / Changed / Deprecated / Removed / Fixed / Security. Include only sections with entries. Dependency arrows go last, under `## Dependencies` grouped Runtime / Dev — `` `pkg` `^1.2.3` → `^1.4.5` ``, one bullet per package.
 - Every bullet leads with a bold module prefix (`**canvas:**`, `**client:**`, `**svg-path:**`) naming the `src/` module it changed.
-- One sentence per bullet, two at most. Name the exported function and what a consumer observes now. Backlink the issue as `(#N)`.
+- One sentence per bullet, two at most. Name the exported function and what a consumer observes now. Backlink the issue by its full URL, as in the example: a bare `#N` is not a link in a file.
 - **The diff is the source of truth.** Every function name, parameter, error type, and threshold is read out of the changed file, never recalled.
 - Cut mechanism walkthroughs, rationale defense, "X is unchanged" clauses, and edge-case inventories.
 
@@ -191,9 +198,11 @@ rg -nF --hidden -g '!node_modules' -g '!dist' -g '!.git' -g '!CHANGELOG.md' -g '
 gh api repos/cyanheads/pixoo-toolkit/issues/<N> --jq '[.user.login, .user.type, .author_association] | @tsv'
 ```
 
-An `author_association` of `NONE`, `CONTRIBUTOR`, `FIRST_TIMER`, or `FIRST_TIME_CONTRIBUTOR` on a `User` (not a `Bot`) is an outside reporter: that bullet ends `(#N, thanks @user!)`. `OWNER`, `MEMBER`, and `COLLABORATOR` get no thanks. The PR body and the tag carry the same credit.
+An `author_association` of `NONE`, `CONTRIBUTOR`, `FIRST_TIMER`, or `FIRST_TIME_CONTRIBUTOR` on a `User` (not a `Bot`) is an outside reporter: that bullet ends with the issue link and `, thanks @user!` inside the same parentheses. `OWNER`, `MEMBER`, and `COLLABORATOR` get no thanks. The PR body and the tag carry the same credit.
 
-**Re-read the entry, then sweep for harness markup:** `rg -nF -e '</invoke>' -e '</content>' CHANGELOG.md` must print nothing. A stray closing tag is the authoring tool's syntax bleeding into the file.
+**Re-read the entry, then sweep for harness markup:** `rg -nF -e '</invoke>' -e '</content>' changelog/<major.minor>.x/<version>.md` must print nothing. A stray closing tag is the authoring tool's syntax bleeding into the file.
+
+**Regenerate the index:** `bun run changelog:build` rewrites `CHANGELOG.md`. Run it again after any later edit to the version's file.
 
 ### 6. Run the gate
 
@@ -206,15 +215,15 @@ bun run test:all
 
 **If either fails, halt** and report the failing output. A failure that isn't a formatter fix — a red test, a type error — is the caller's to diagnose; don't chase it by editing source or tests. The work is already committed, so a fix lands as a new commit on top under step 3's conventions — never `--amend`, never a rebase or reset.
 
-Only the version bump and the CHANGELOG entry may still be uncommitted when this step goes green.
+Only the version bump, the version's changelog file, and the regenerated `CHANGELOG.md` may still be uncommitted when this step goes green.
 
 ### 7. Commit the release artifacts
 
 One commit, on top of the work stack, carrying only what steps 4–5 produced:
 
 ```bash
-git add package.json CHANGELOG.md <other-version-bearing-paths>
-git commit --only package.json CHANGELOG.md <other-version-bearing-paths> -m "chore(release): <version> — <theme>" -m "<body>"
+git add package.json CHANGELOG.md changelog/<major.minor>.x/<version>.md <other-version-bearing-paths>
+git commit --only package.json CHANGELOG.md changelog/<major.minor>.x/<version>.md <other-version-bearing-paths> -m "chore(release): <version> — <theme>" -m "<body>"
 ```
 
 **Subject leads with the version:** `chore(release): 0.10.1 — non-finite rect dimensions`. Step 3's conventions carry over — pathspec, a one- or two-line body, no closing keywords, no trailers. Anything else still uncommitted (a formatter fix from the gate) is committed on its own first, never folded in.
@@ -233,7 +242,7 @@ gh pr create --base main --head release/<version> --title "<release commit subje
 **Body — always via `--body-file`, written outside the repo.** It is the release digest: the `## Changes` bullets and changelog link the tag will carry, under a theme line and above a gates record that both stay on the PR.
 
 ```
-<theme — one line of plain prose naming what this release does, derived from the CHANGELOG entry>
+<theme — one line of plain prose naming what this release does, derived from the changelog entry>
 
 ## Changes
 
@@ -247,14 +256,14 @@ gh pr create --base main --head release/<version> --title "<release commit subje
 - `bun run devcheck` — clean
 - `bun run test:all` — <N> passed
 
-[CHANGELOG v<version>](https://github.com/cyanheads/pixoo-toolkit/blob/v<version>/CHANGELOG.md)
+[CHANGELOG v<version>](https://github.com/cyanheads/pixoo-toolkit/blob/v<version>/changelog/<major.minor>.x/<version>.md)
 ```
 
 - **`## Changes` follows the tag rules exactly** (`release-and-publish` step 4): flat bullets, never Keep a Changelog section headers; notable changes get their own bullet, minor items share one grouped bullet; deps one line at most; no narrative, no marketing adjectives.
-- **Every claim traces to the diff and to the CHANGELOG entry** authored in step 5, never written independently of it.
+- **Every claim traces to the diff and to the changelog entry** authored in step 5, never written independently of it.
 - **`## Gates` carries the gate results** from step 6 and never enters the tag.
 - **Issue references are bare `(#N)`** — a closing keyword would close the issue at merge, before its close-out comment.
-- **Changelog link is the final line**, blank line above it. It resolves once the tag is pushed.
+- **Changelog link is the final line**, blank line above it, pointing at the version's own file. It resolves once the tag is pushed.
 
 **Gated mode: halt here.** Report the PR URL, the branch, and the commit stack. Do not tag, do not merge, do not touch `main`. **Straight-through mode:** continue into `release-and-publish`.
 
@@ -289,7 +298,7 @@ If the tree holds anything beyond those exclusions, or the release commit isn't 
 - [ ] `chore(deps)` first whenever a later commit uses what the new versions introduce
 - [ ] Every commit body is one or two lines; no closing keywords, no trailers, no backticks in `-m`
 - [ ] Version bumped in `package.json` and every file that pins it; `CLAUDE.md` and `AGENTS.md` still byte-identical
-- [ ] `CHANGELOG.md` entry with a concrete version and date, bullets backlinked, outside reporters thanked, no harness markup
+- [ ] `changelog/<major.minor>.x/<version>.md` with its summary and flags, a concrete version and date, bullets backlinked, outside reporters thanked, no harness markup; `CHANGELOG.md` regenerated with `bun run changelog:build`
 - [ ] `bun run devcheck` clean and `bun run test:all` green on the stack; any fix landed as a new commit
 - [ ] Release commit `chore(release): <version> — <theme>` on top, carrying only release artifacts
 - [ ] Release PR mode: branch pushed, PR open — title = release commit subject; body = theme, `## Changes`, `## Gates`, changelog link last, via `--body-file`
