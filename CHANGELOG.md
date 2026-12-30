@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.13.0](changelog/0.13.x/0.13.0.md) — 2026-12-30
+
+Two filled SVG paths that share a curve or arc and draw it in opposite directions give each pixel on it to exactly one path
+
 ## [0.12.0](changelog/0.12.x/0.12.0.md) — 2026-12-25
 
 Animated WebP files with an EXIF orientation load upright and in order, animated GIFs keep every color of a frame that fits maxColors, and a straight edge shared by two paths fills exactly once
