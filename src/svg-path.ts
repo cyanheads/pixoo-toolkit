@@ -10,7 +10,9 @@
  * Cubic and quadratic Béziers (C/c, S/s, Q/q, T/t) are flattened by sampling
  * CURVE_SAMPLES points per segment, with smooth-command control-point
  * reflection. Elliptical arcs (A/a) use adaptive sampling after conversion
- * from SVG endpoint parameters to center parameters.
+ * from SVG endpoint parameters to center parameters. Every curve samples the
+ * same points, to the last bit, whichever end it is drawn from, so two paths
+ * that share one fill each pixel along it exactly once.
  */
 
 import { Canvas, edgeCrossing } from './canvas.js';
@@ -157,10 +159,12 @@ function parseSvgPathSubpathsAtScale(d: string, scaleX: number, scaleY: number):
       y0 = cy;
     for (let s = 1; s <= CURVE_SAMPLES; s++) {
       const t = s / CURVE_SAMPLES;
-      const u = 1 - t;
+      // Its own quotient (1 - t rounds differently), with terms paired from both ends:
+      // drawn backwards, the curve does the same arithmetic and samples the same points
+      const u = (CURVE_SAMPLES - s) / CURVE_SAMPLES;
       current.push({
-        x: u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
-        y: u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
+        x: u * u * u * x0 + t * t * t * x3 + (3 * u * u * t * x1 + 3 * t * t * u * x2),
+        y: u * u * u * y0 + t * t * t * y3 + (3 * u * u * t * y1 + 3 * t * t * u * y2),
       });
     }
     cx = x3;
@@ -172,10 +176,10 @@ function parseSvgPathSubpathsAtScale(d: string, scaleX: number, scaleY: number):
       y0 = cy;
     for (let s = 1; s <= CURVE_SAMPLES; s++) {
       const t = s / CURVE_SAMPLES;
-      const u = 1 - t;
+      const u = (CURVE_SAMPLES - s) / CURVE_SAMPLES; // as in cubicTo, the same points either way
       current.push({
-        x: u * u * x0 + 2 * u * t * x1 + t * t * x2,
-        y: u * u * y0 + 2 * u * t * y1 + t * t * y2,
+        x: u * u * x0 + t * t * x2 + 2 * (u * t) * x1,
+        y: u * u * y0 + t * t * y2 + 2 * (u * t) * y1,
       });
     }
     cx = x2;
@@ -200,13 +204,15 @@ function parseSvgPathSubpathsAtScale(d: string, scaleX: number, scaleY: number):
     }
 
     begin();
-    const x1 = cx;
-    const y1 = cy;
+    // From the left end (the upper, on a vertical chord), so both directions sample the same points
+    const reversed = x2 < cx || (x2 === cx && y2 < cy);
+    const [ax, ay, bx, by] = reversed ? [x2, y2, cx, cy] : [cx, cy, x2, y2];
+    const clockwise = sweep !== reversed;
     const phi = ((rotation % 360) * Math.PI) / 180;
     const cosPhi = Math.cos(phi);
     const sinPhi = Math.sin(phi);
-    const halfDx = (x1 - x2) / 2;
-    const halfDy = (y1 - y2) / 2;
+    const halfDx = (ax - bx) / 2;
+    const halfDy = (ay - by) / 2;
     const x1Prime = cosPhi * halfDx + sinPhi * halfDy;
     const y1Prime = -sinPhi * halfDx + cosPhi * halfDy;
 
@@ -239,14 +245,14 @@ function parseSvgPathSubpathsAtScale(d: string, scaleX: number, scaleY: number):
       normalizedDistance = 1;
     }
 
-    const centerDirection = largeArc === sweep ? -1 : 1;
+    const centerDirection = largeArc === clockwise ? -1 : 1;
     const centerMagnitude = Math.sqrt(Math.max(0, 1 - Math.min(normalizedDistance, 1) ** 2));
     const centerXPrime =
       centerDirection * rx * (normalizedY / normalizedDistance) * centerMagnitude;
     const centerYPrime =
       -centerDirection * ry * (normalizedX / normalizedDistance) * centerMagnitude;
-    const centerX = cosPhi * centerXPrime - sinPhi * centerYPrime + (x1 + x2) / 2;
-    const centerY = sinPhi * centerXPrime + cosPhi * centerYPrime + (y1 + y2) / 2;
+    const centerX = cosPhi * centerXPrime - sinPhi * centerYPrime + (ax + bx) / 2;
+    const centerY = sinPhi * centerXPrime + cosPhi * centerYPrime + (ay + by) / 2;
 
     const startX = (x1Prime - centerXPrime) / rx;
     const startY = (y1Prime - centerYPrime) / ry;
@@ -254,16 +260,12 @@ function parseSvgPathSubpathsAtScale(d: string, scaleX: number, scaleY: number):
     const endY = (-y1Prime - centerYPrime) / ry;
     const startAngle = Math.atan2(startY, startX);
     let sweepAngle = Math.atan2(startX * endY - startY * endX, startX * endX + startY * endY);
-    if (!sweep && sweepAngle > 0) sweepAngle -= Math.PI * 2;
-    if (sweep && sweepAngle < 0) sweepAngle += Math.PI * 2;
+    if (!clockwise && sweepAngle > 0) sweepAngle -= Math.PI * 2;
+    if (clockwise && sweepAngle < 0) sweepAngle += Math.PI * 2;
 
     const samples = arcSampleCount(sweepAngle, rx, ry, scaleX, scaleY);
-    for (let sample = 1; sample <= samples; sample++) {
-      if (sample === samples) {
-        current.push({ x: x2, y: y2 });
-        continue;
-      }
-      const angle = startAngle + (sweepAngle * sample) / samples;
+    for (let s = 1; s < samples; s++) {
+      const angle = startAngle + (sweepAngle * (reversed ? samples - s : s)) / samples;
       const cosAngle = Math.cos(angle);
       const sinAngle = Math.sin(angle);
       current.push({
@@ -271,8 +273,7 @@ function parseSvgPathSubpathsAtScale(d: string, scaleX: number, scaleY: number):
         y: centerY + rx * cosAngle * sinPhi + ry * sinAngle * cosPhi,
       });
     }
-    cx = x2;
-    cy = y2;
+    lineTo(x2, y2);
   };
 
   for (const { cmd, args } of tokens) {

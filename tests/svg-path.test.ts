@@ -467,6 +467,30 @@ describe('renderSvgPath', () => {
     }
   });
 
+  // One curve splits the 32×32 square: the left path runs down it, the right one back up
+  it.each([
+    ['quadratic', 5, 'Q18 31 5 32', 5, 'Q18 31 5 0'],
+    ['quadratic past the edge', 30, 'Q1 8 28 32', 28, 'Q1 8 30 0'],
+    ['cubic', 12, 'C23 30 16 13 6 32', 6, 'C16 13 23 30 12 0'],
+    ['cubic crossing back', 24, 'C27 24 17 2 20 32', 20, 'C17 2 27 24 24 0'],
+    ['arc', 28, 'A10 10 0 1 0 19 32', 19, 'A10 10 0 1 1 28 0'],
+    ['arc turned 30°', 17, 'A12 12 30 1 0 26 32', 26, 'A12 12 30 1 1 17 0'],
+    ['arc turned 45°', 30, 'A16 16 45 0 0 5 32', 5, 'A16 16 45 0 1 30 0'],
+    ['arc turned 90°', 3, 'A13 13 90 0 1 20 32', 20, 'A13 13 90 0 0 3 0'],
+  ])(
+    'splits every pixel between two paths sharing a curve: %s',
+    (_curve, top, down, bottom, up) => {
+      const left = new Canvas(32);
+      const right = new Canvas(32);
+      renderSvgPath(left, `M0 0H${top}${down}H0Z`, 'red', [32, 32]);
+      renderSvgPath(right, `M32 32H${bottom}${up}H32Z`, 'red', [32, 32]);
+
+      const inLeft = new Set(litPixels(left));
+      expect(litPixels(right).filter((pixel) => inLeft.has(pixel))).toEqual([]);
+      expect(litPixels(right.blit(left))).toHaveLength(32 * 32);
+    },
+  );
+
   // On row 0, halfway down: x from -1.5e200 to 1.5e200, from 1.5e200 to 3e200, and from 0.375 to 1.125
   it.each([
     ['around the canvas', 'M-5e200 -1e200H1e200L2e200 1e200Z', 64 * 64],
