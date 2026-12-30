@@ -138,6 +138,15 @@ describe('parseSvgPath', () => {
     expect(points.at(-1)).toEqual({ x: 20, y: 10 });
   });
 
+  // Sample s of 12 is at (step · s, s²) on the quadratic and (step · s, s³) on the cubic
+  it.each([
+    ['quadratic', 'M0 0Q72 0 144 144', 12, 2],
+    ['cubic', 'M0 0C576 0 1152 0 1728 1728', 144, 3],
+  ])('samples a %s through whole points exactly', (_curve, d, step, power) => {
+    const whole = Array.from({ length: 13 }, (_, s) => ({ x: step * s, y: s ** power }));
+    expect(parseSvgPath(d)).toEqual(whole);
+  });
+
   it('samples an absolute arc A and preserves its endpoint', () => {
     const points = parseSvgPath('M0 0 A10 10 0 0 1 20 20');
     expect(points.length).toBeGreaterThan(2);
@@ -151,6 +160,23 @@ describe('parseSvgPath', () => {
     expect(points.length).toBeGreaterThan(2);
     expect(points[0]).toEqual({ x: 10, y: 10 });
     expect(points.at(-1)).toEqual({ x: 20, y: 20 });
+  });
+
+  it.each(['M2 12A10 10 0 0 1 22 12', 'M22 12A10 10 0 0 0 2 12'])(
+    'samples the top of a circle exactly: %s',
+    (d) => {
+      expect(parseSvgPath(d)).toContainEqual({ x: 12, y: 2 });
+    },
+  );
+
+  it.each([
+    ['quadratic', 'M1.7 0.7Q18.3 30.1 5.9 31.9', 'M5.9 31.9Q18.3 30.1 1.7 0.7'],
+    ['cubic', 'M1.3 0.7C23.1 30.7 16.9 13.3 5.7 31.9', 'M5.7 31.9C16.9 13.3 23.1 30.7 1.3 0.7'],
+    ['arc on a vertical chord', 'M5 0A16 16 0 0 1 5 32', 'M5 32A16 16 0 0 0 5 0'],
+  ])('samples the same points from either end: %s', (_curve, down, up) => {
+    const points = parseSvgPath(down);
+    expect(points.length).toBeGreaterThan(2);
+    expect(parseSvgPath(up).reverse()).toEqual(points);
   });
 
   it('parses repeated arc segments', () => {

@@ -26,6 +26,13 @@ export interface Point {
 /** Points sampled per Bézier segment — plenty at Pixoo resolutions. */
 const CURVE_SAMPLES = 12;
 
+/**
+ * A Bézier's parameter steps by sixteenths, not twelfths: they are exact in
+ * binary, so a curve with whole coordinates samples a whole point exactly.
+ */
+const CURVE_STEP = 1 / 16;
+const CURVE_SPAN = CURVE_SAMPLES * CURVE_STEP;
+
 /** Maximum arc-to-chord deviation in output pixels. */
 const ARC_FLATNESS = 0.25;
 
@@ -157,33 +164,32 @@ function parseSvgPathSubpathsAtScale(d: string, scaleX: number, scaleY: number):
     begin();
     const x0 = cx,
       y0 = cy;
-    for (let s = 1; s <= CURVE_SAMPLES; s++) {
-      const t = s / CURVE_SAMPLES;
-      // Its own quotient (1 - t rounds differently), with terms paired from both ends:
-      // drawn backwards, the curve does the same arithmetic and samples the same points
-      const u = (CURVE_SAMPLES - s) / CURVE_SAMPLES;
+    const divisor = CURVE_SPAN * CURVE_SPAN * CURVE_SPAN;
+    for (let s = 1; s < CURVE_SAMPLES; s++) {
+      const t = s * CURVE_STEP;
+      const u = CURVE_SPAN - t;
+      // Terms paired from both ends: drawn backwards, the curve does the same arithmetic
       current.push({
-        x: u * u * u * x0 + t * t * t * x3 + (3 * u * u * t * x1 + 3 * t * t * u * x2),
-        y: u * u * u * y0 + t * t * t * y3 + (3 * u * u * t * y1 + 3 * t * t * u * y2),
+        x: (u * u * u * x0 + t * t * t * x3 + 3 * u * t * (u * x1 + t * x2)) / divisor,
+        y: (u * u * u * y0 + t * t * t * y3 + 3 * u * t * (u * y1 + t * y2)) / divisor,
       });
     }
-    cx = x3;
-    cy = y3;
+    lineTo(x3, y3);
   };
   const quadTo = (x1: number, y1: number, x2: number, y2: number): void => {
     begin();
     const x0 = cx,
       y0 = cy;
-    for (let s = 1; s <= CURVE_SAMPLES; s++) {
-      const t = s / CURVE_SAMPLES;
-      const u = (CURVE_SAMPLES - s) / CURVE_SAMPLES; // as in cubicTo, the same points either way
+    const divisor = CURVE_SPAN * CURVE_SPAN;
+    for (let s = 1; s < CURVE_SAMPLES; s++) {
+      const t = s * CURVE_STEP;
+      const u = CURVE_SPAN - t;
       current.push({
-        x: u * u * x0 + t * t * x2 + 2 * (u * t) * x1,
-        y: u * u * y0 + t * t * y2 + 2 * (u * t) * y1,
+        x: (u * u * x0 + t * t * x2 + 2 * u * t * x1) / divisor,
+        y: (u * u * y0 + t * t * y2 + 2 * u * t * y1) / divisor,
       });
     }
-    cx = x2;
-    cy = y2;
+    lineTo(x2, y2);
   };
   const arcTo = (
     rxInput: number,
@@ -204,8 +210,9 @@ function parseSvgPathSubpathsAtScale(d: string, scaleX: number, scaleY: number):
     }
 
     begin();
-    // From the left end (the upper, on a vertical chord), so both directions sample the same points
-    const reversed = x2 < cx || (x2 === cx && y2 < cy);
+    // From the right end (the lower, on a vertical chord), so both directions sample the same
+    // points; a half circle's angles then start at 0, where they round least
+    const reversed = x2 > cx || (x2 === cx && y2 > cy);
     const [ax, ay, bx, by] = reversed ? [x2, y2, cx, cy] : [cx, cy, x2, y2];
     const clockwise = sweep !== reversed;
     const phi = ((rotation % 360) * Math.PI) / 180;
