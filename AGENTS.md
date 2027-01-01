@@ -1,5 +1,11 @@
 # pixoo-toolkit — Project Reference
 
+**Visibility:** public
+**GitHub Issues:** yes — run `gh issue list` before starting; file what you don't fix
+**Releases:** yes — version bump, dated changelog, annotated tag, GitHub Release
+**Gate:** `bun run devcheck` and `bun run test:all`
+**Ships to:** npm, on release
+
 ## Device
 
 | Property | Value |
